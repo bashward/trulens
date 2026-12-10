@@ -130,7 +130,8 @@ class FewShotOptimizer:
     3. Computing the target metric (e.g., Pearson correlation, F1, precision, recall, Cohen's kappa)
        between predicted and ground-truth scores.
     4. Greedily selecting the *n_examples* candidates with the highest
-       metric improvement (greedy forward selection).
+       metric improvement (greedy forward selection), stopping early once
+       no remaining candidate improves the metric of the selected set.
 
     Parameters
     ----------
@@ -243,6 +244,7 @@ class FewShotOptimizer:
         selected: list[LabeledExample] = []
         remaining = list(enumerate(self.candidates))
         candidate_scores: dict[int, float] = {}
+        selected_score: float | None = None
 
         for round_num in range(min(self.n_examples, len(self.candidates))):
             best_idx: int | None = None
@@ -279,7 +281,9 @@ class FewShotOptimizer:
                     best_score = score
                     best_idx = orig_idx
 
-            if best_idx is None:
+            if best_idx is None or (
+                selected_score is not None and best_score <= selected_score
+            ):
                 logger.warning(
                     "Round %d: no candidate improved metric '%s' — stopping early.",
                     round_num + 1,
@@ -289,6 +293,7 @@ class FewShotOptimizer:
 
             chosen = self.candidates[best_idx]
             selected.append(chosen)
+            selected_score = best_score
             remaining = [(i, c) for i, c in remaining if i != best_idx]
             logger.info(
                 "Round %d: selected candidate %d (%s=%.4f).",

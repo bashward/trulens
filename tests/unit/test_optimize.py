@@ -255,6 +255,31 @@ class TestOptimize:
         assert baseline is not None
         assert result.metric_score >= baseline
 
+    def test_stops_when_no_candidate_improves_selected_set(self):
+        # Example "a" alone makes the judge exact; any other set adds a bias.
+        def feedback_fn(value, examples):
+            names = [arguments["name"] for arguments, _ in examples]
+            return min(1.0, value + (0.0 if names == ["a"] else 0.3))
+
+        candidates = [
+            ({"name": "a"}, 3),
+            ({"name": "b"}, 0),
+            ({"name": "c"}, 1),
+        ]
+        opt = FewShotOptimizer(
+            feedback_fn=feedback_fn,
+            candidates=candidates,
+            eval_dataset=[({"value": v}, v) for v in (0.0, 0.25, 0.5, 0.75)],
+            n_examples=2,
+            metric="mae",
+            examples_format="structured",
+            max_workers=1,
+        )
+        result = opt.optimize()
+
+        assert result.best_examples == [candidates[0]]
+        assert result.metric_score == 1.0
+
     def test_feedback_fn_receives_structured_examples(self):
         received = []
         structured_candidates = [
